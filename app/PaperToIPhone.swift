@@ -27,6 +27,7 @@ final class Preview {
     @ObservationIgnored private var lastSent: (name: String, png: Data)?
     static let folder = URL.homeDirectory.appending(path: "paper-mirror")
     private static let paper = "com.todesktop.2601167vjw8xe"
+    private static let toolbarHeight: CGFloat = 40
     private static let downloadsProblem = "Allow Downloads access in System Settings"
 
     init(
@@ -128,7 +129,7 @@ final class Preview {
 
     private func isOnCanvas(_ mouse: CGPoint) -> Bool {
         guard let window = paperWindow(), let screen = NSScreen.screens.first else { return false }
-        let canvas = CGRect(x: window.minX + 280, y: window.minY + 40, width: window.width - 560, height: window.height - 40)
+        let canvas = CGRect(x: window.minX + 280, y: window.minY + Self.toolbarHeight, width: window.width - 560, height: window.height - Self.toolbarHeight)
         return canvas.contains(CGPoint(x: mouse.x, y: screen.frame.maxY - mouse.y))
     }
 
@@ -139,11 +140,10 @@ final class Preview {
 
     static func frontWindow(of process: pid_t) -> CGRect? {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        let front = windows?.first {
-            $0[kCGWindowOwnerPID as String] as? pid_t == process && $0[kCGWindowLayer as String] as? Int == 0
-        }
-        guard let bounds = front?[kCGWindowBounds as String] as? NSDictionary else { return nil }
-        return CGRect(dictionaryRepresentation: bounds)
+        return windows?.lazy
+            .filter { $0[kCGWindowOwnerPID as String] as? pid_t == process && $0[kCGWindowLayer as String] as? Int == 0 }
+            .compactMap { ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
+            .first { $0.height > toolbarHeight }
     }
 
     private static func pressExportInPaper() {
@@ -263,7 +263,7 @@ struct Panel: View {
                 Text("Paper to iPhone").font(.headline)
                 Spacer()
                 Menu {
-                    Toggle("Open at Login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
+                    Toggle("Open at Login", isOn: Binding(get: { opensAtLogin }, set: { setOpensAtLogin($0) }))
                     Button("Show Recent Frames") {
                         NSWorkspace.shared.open(Preview.folder)
                     }
